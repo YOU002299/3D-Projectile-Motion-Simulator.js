@@ -1,147 +1,102 @@
-
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D-Projectile-Motion-Simulator</title>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Physics Simulator</title>
     <link rel="stylesheet" href="/src/style.css">
-  </head>
+</head>
 
-  <body>
+<body>
     <div id="app"></div>
 
-    <!-- Axes Settings Panel -->
-    <div id="axes-settings">
+    <!-- Simulation panel -->
+    <div id="simulation-panel">
+        <h3>Simulation</h3>
 
-      <button id="axisButton">
-        ⚙ Axes Settings
-      </button>
+        <label for="speedInput">Initial Speed (m/s)</label>
+        <input type="number" id="speedInput" min="0" step="0.1" value="10">
 
-      <div id="axisPanel">
+        <label for="elevationInput">Elevation (degrees)</label>
+        <input type="number" id="elevationInput" min="-90" max="90" step="1" value="45">
 
-        <h3>Axis Settings</h3>
+        <label for="azimuthInput">Azimuth (degrees)</label>
+        <input type="number" id="azimuthInput" step="1" value="0">
 
-        <!-- X AXIS -->
-        <div class="axis-control x-axis">
-          <label for="xSlider">X Axis Scale</label>
+        <label for="radiusInput">Sphere Radius (m)</label>
+        <input type="number" id="radiusInput" min="0.01" step="0.01" value="0.1">
 
-          <div class="axis-inputs">
-            <input
-              type="range"
-              id="xSlider"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-
-            <input
-              type="number"
-              id="xInput"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-          </div>
+        <div class="simulation-buttons">
+            <button id="startButton">Start</button>
+            <button id="pauseButton">Pause</button>
+            <button id="resetButton">Reset</button>
         </div>
 
-        <!-- Y AXIS -->
-        <div class="axis-control y-axis">
-          <label for="ySlider">Y Axis Scale</label>
-
-          <div class="axis-inputs">
-            <input
-              type="range"
-              id="ySlider"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-
-            <input
-              type="number"
-              id="yInput"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-          </div>
-        </div>
-
-        <!-- Z AXIS -->
-        <div class="axis-control z-axis">
-          <label for="zSlider">Z Axis Scale</label>
-
-          <div class="axis-inputs">
-            <input
-              type="range"
-              id="zSlider"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-
-            <input
-              type="number"
-              id="zInput"
-              min="0.5"
-              max="100"
-              step="any"
-              value="1"
-            >
-          </div>
-          <div class="axis-control">
-
-    <label for="gridSpacingSlider">Grid Square Size (metres)</label>
-
-    <div class="axis-inputs">
-
-        <input
-
-            type="range"
-
-            id="gridSpacingSlider"
-
-            min="1"
-
-            max="1000000000000"
-
-            step="1"
-
-            value="1"
-
-        >
-
-        <input
-
-            type="number"
-
-            id="gridSpacingInput"
-
-            min="1"
-
-            max="1000000000000"
-
-            step="1"
-
-            value="1"
-
-        >
-
+        <p id="simulationStatus">Ready</p>
+        <p id="simulationTime">Time: 0.00 s</p>
     </div>
 
-</div>
-        </div>
+    <!-- Axes settings panel -->
+    <div id="axes-settings">
+        <button id="axisButton">⚙ Axes Settings</button>
 
-      </div>
+        <div id="axisPanel">
+            <h3>Axes & Grid</h3>
+
+            <!-- X axis -->
+            <div class="axis-control x-axis">
+                <label for="xSlider">X Axis Interval (m)</label>
+                <div class="axis-inputs">
+                    <input type="range" id="xSlider"
+                        min="1" max="1000" step="1" value="1">
+                    <input type="number" id="xInput"
+                        min="1" max="1000000000000" step="1" value="1">
+                </div>
+            </div>
+
+            <!-- Y axis -->
+            <div class="axis-control y-axis">
+                <label for="ySlider">Y Axis Interval (m)</label>
+                <div class="axis-inputs">
+                    <input type="range" id="ySlider"
+                        min="1" max="1000" step="1" value="1">
+                    <input type="number" id="yInput"
+                        min="1" max="1000000000000" step="1" value="1">
+                </div>
+            </div>
+
+            <!-- Z axis -->
+            <div class="axis-control z-axis">
+                <label for="zSlider">Z Axis Interval (m)</label>
+                <div class="axis-inputs">
+                    <input type="range" id="zSlider"
+                        min="1" max="1000" step="1" value="1">
+                    <input type="number" id="zInput"
+                        min="1" max="1000000000000" step="1" value="1">
+                </div>
+            </div>
+
+            <!-- Grid spacing -->
+            <div class="axis-control grid-axis">
+                <label for="gridSpacingSlider">
+                    Grid Square Size (m)
+                </label>
+
+                <div class="axis-inputs">
+                    <input type="range" id="gridSpacingSlider"
+                        min="1" max="1000" step="1" value="1">
+
+                    <input type="number" id="gridSpacingInput"
+                        min="1" max="1000000000000" step="1" value="1">
+                </div>
+
+                <p class="small-note">
+                    Each square represents this many metres.
+                </p>
+            </div>
+        </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>
-  </body>
+</body>
 </html>
