@@ -459,3 +459,35 @@ code {
         padding: 12px;
     }
 }
+
+canvas {
+
+    position: fixed;
+
+    top: 0;
+
+    left: 0;
+
+    width: 100vw;
+
+    height: 100vh;
+
+    display: block;
+
+    z-index: 0; }
+
+#axes-settings,
+
+#simulation-panel {
+
+    position: fixed;
+
+    z-index: 100; }
+
+    /* Prevent unwanted page scrolling */
+
+body {
+
+    margin: 0;
+
+    overflow: hidden;}
