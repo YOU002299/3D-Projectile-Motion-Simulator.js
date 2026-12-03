@@ -1,584 +1,534 @@
 import * as THREE from 'three';
-console.log('THREE', THREE.REVISION);
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// Scene setup
-const scene = new THREE.Scene();
-scene.background = new
-    THREE.Color(0x151515);
+import {
+    createSimulationState,
+    stepSimulation,
+    DEFAULT_PHYSICS_SETTINGS
+} from './physics.js';
 
-// Camera setup
-const camera = new
-    THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+// Set up the scene and camera.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x151515);
+
+const camera = new THREE.PerspectiveCamera(
+    75,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000000
+);
+
 camera.position.set(10, 10, 10);
 
-// Renderer setup
+// Create the renderer and add it to the page.
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(window.devicePixelRatio);
-document.body.appendChild(renderer.domElement);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-document.body.style.margin = '0';
+document.getElementById('app').appendChild(renderer.domElement);
 
-// OrbitControls setup
+// Set up camera movement and orbit controls.
 const controls = new OrbitControls(camera, renderer.domElement);
 
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = true;
-controls.screenSpacePanning = true;
 controls.minDistance = 0.1;
-controls.maxDistance = 100000;
+controls.maxDistance = 1e12;
 
-// Keyboard controls setup 
+// Track the movement keys currently being held down.
 const keys = {};
 
-window.addEventListener('keydown', (e) => {
-    keys[e.key.toLowerCase()] = true;
+window.addEventListener('keydown', (event) => {
+    // Don't move the camera while the user is typing.
+    if (
+        document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement
+    ) {
+        return;
+    }
+
+    const key = event.key.toLowerCase();
+
+    if (['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
+        keys[key] = true;
+    }
 });
 
-window.addEventListener('keyup', (e) => {
-    keys[e.key.toLowerCase()] = false;
+window.addEventListener('keyup', (event) => {
+    keys[event.key.toLowerCase()] = false;
 });
-// function to move camera 
+
+window.addEventListener('blur', () => {
+    for (const key in keys) {
+        keys[key] = false;
+    }
+});
+
+// Move the camera and its target together.
 function moveCamera() {
-    const speed = 0.3;
+    const moveSpeed = 0.2;
 
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
 
-    const right = new THREE.Vector3();
-    right.crossVectors(forward, camera.up).normalize();
+    forward.y = 0;
+    forward.normalize();
+
+    const right = new THREE.Vector3()
+        .crossVectors(forward, camera.up)
+        .normalize();
 
     const movement = new THREE.Vector3();
 
-    if (keys['w']) movement.add(forward);
-    if (keys['s']) movement.sub(forward);
-    if (keys['a']) movement.sub(right);
-    if (keys['d']) movement.add(right);
-    if (keys['q']) movement.y -= 1;
-    if (keys['e']) movement.y += 1;
+    if (keys.w) movement.add(forward);
+    if (keys.s) movement.sub(forward);
+    if (keys.d) movement.add(right);
+    if (keys.a) movement.sub(right);
+    if (keys.e) movement.y += 1;
+    if (keys.q) movement.y -= 1;
 
     if (movement.lengthSq() > 0) {
-        movement.normalize().multiplyScalar(speed);
+        movement.normalize().multiplyScalar(moveSpeed);
 
         camera.position.add(movement);
         controls.target.add(movement);
     }
 }
 
-//Allow camera movement
-controls.enablePan = true;
-controls.screenSpacePanning = true;
+// Basic scene lighting.
+scene.add(new THREE.AmbientLight(0xffffff, 1));
 
-// Allow unrestricted zoom
-controls.minDistance = 0.1;
-controls.maxDistance = 100000;
-
-// Updated Coordinate axes setup
-const axisGroup = new THREE.Group();
-
-scene.add(axisGroup);
-
-// Independent axis intervals (metres)
-
+// Each grid square has a fixed visual size.
+// The axis intervals decide how many metres each square represents.
 let xScale = 1;
-
 let yScale = 1;
-
 let zScale = 1;
 
-// Axis line length
+const gridCellsPerSide = 100;
+const gridSize = gridCellsPerSide * 2;
 
-const axisLength = 100000;
+const axisGroup = new THREE.Group();
+scene.add(axisGroup);
 
-// Create axis lines
+// The grid never changes size when the intervals change.
+const gridHelper = new THREE.GridHelper(
+    gridSize,
+    gridSize,
+    0x555555,
+    0x333333
+);
 
-function createAxis(start, end, color) {
+scene.add(gridHelper);
 
-    const geometry = new THREE.BufferGeometry();
-
-    geometry.setFromPoints([
-
-        new THREE.Vector3(...start),
-
-        new THREE.Vector3(...end)
-
-    ]);
-
-    const material = new THREE.LineBasicMaterial({
-
-        color: color
-
-    });
-
-    const line = new THREE.Line(geometry, material);
-
-    axisGroup.add(line);
-
+// Convert physical coordinates (metres) into displayed grid positions.
+function toScenePosition(position) {
+    return new THREE.Vector3(
+        position.x / xScale,
+        position.y / yScale,
+        position.z / zScale
+    );
 }
 
-createAxis(
+// Create the three coordinate axes.
+// These are the first three children of axisGroup.
+function createAxisLines() {
+    const axisLength = 1000;
 
-    [-axisLength, 0, 0],
+    const axes = [
+        { direction: new THREE.Vector3(1, 0, 0), color: 0xff4444 },
+        { direction: new THREE.Vector3(0, 1, 0), color: 0x44ff44 },
+        { direction: new THREE.Vector3(0, 0, 1), color: 0x4488ff }
+    ];
 
-    [axisLength, 0, 0],
+    axes.forEach(({ direction, color }) => {
+        const points = [
+            direction.clone().multiplyScalar(-axisLength),
+            direction.clone().multiplyScalar(axisLength)
+        ];
 
-    0xff3333
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        const material = new THREE.LineBasicMaterial({ color });
 
-);
+        axisGroup.add(new THREE.Line(geometry, material));
+    });
+}
 
-createAxis(
-
-    [0, -axisLength, 0],
-
-    [0, axisLength, 0],
-
-    0x33ff33
-
-);
-
-createAxis(
-
-    [0, 0, -axisLength],
-
-    [0, 0, axisLength],
-
-    0x3388ff
-
-);
-
-// Create numbered coordinate labels
-
-function createLabel(text, color, position, size) {
-
+// Create a text label as a sprite.
+function createLabel(text, color = '#ffffff') {
     const canvas = document.createElement('canvas');
-
-    canvas.width = 256;
-
-    canvas.height = 128;
-
     const context = canvas.getContext('2d');
 
-    context.clearRect(0, 0, 256, 128);
-    context.font = 'bold 64px Arial';
+    canvas.width = 256;
+    canvas.height = 128;
+
+    context.font = 'Bold 48px Arial';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = color;
-    context.fillText(text, 128, 64);
+
+    context.fillText(text, canvas.width / 2, canvas.height / 2);
 
     const texture = new THREE.CanvasTexture(canvas);
-
     const material = new THREE.SpriteMaterial({
-
         map: texture,
-
-        transparent: true,
-
-        depthTest: false
-
+        transparent: true
     });
 
     const sprite = new THREE.Sprite(material);
+    sprite.scale.set(0.35, 0.175, 1);
 
-    sprite.position.copy(position);
-
-    sprite.scale.set(size * 2, size, 1);
-
-    axisGroup.add(sprite);
-
+    return sprite;
 }
 
-// Clear old labels and ticks, keeping axis lines
-
+// Remove the old labels (everything after the three axis lines).
 function clearAxisMarkers() {
+    const labels = axisGroup.children.slice(3);
 
-    const removable = axisGroup.children.slice(3);
+    labels.forEach(label => {
+        axisGroup.remove(label);
 
-    removable.forEach(object => {
-
-        axisGroup.remove(object);
-
-        if (object.geometry) object.geometry.dispose();
-
-        if (object.material) {
-
-            if (object.material.map) {
-
-                object.material.map.dispose();
-
-            }
-
-            object.material.dispose();
-
+        if (label.material.map) {
+            label.material.map.dispose();
         }
 
+        label.material.dispose();
     });
-
 }
 
-// Generate numbered axis markings
-
-let lastMarkerPosition = '';
-
-function updateAxisMarkers() {
-
-    const centerX = Math.round(controls.target.x / xScale);
-
-    const centerY = Math.round(controls.target.y / yScale);
-
-    const centerZ = Math.round(controls.target.z / zScale);
-
-    const markerPosition =
-
-        `${centerX},${centerY},${centerZ},${xScale},${yScale},${zScale}`;
-
-    if (markerPosition === lastMarkerPosition) return;
-
-    lastMarkerPosition = markerPosition;
-
+// Labels stay at fixed grid positions but show the scaled distance.
+function createAxisMarkers() {
     clearAxisMarkers();
 
-    const count = 15;
+    const labelCount = 15;
 
-    // X AXIS
+    for (let i = -labelCount; i <= labelCount; i++) {
+        if (i === 0) continue;
 
-    for (let i = -count; i <= count; i++) {
+        const xLabel = createLabel(`${i * xScale}`, '#ff5555');
+        xLabel.position.set(i, 0.4, 0);
+        axisGroup.add(xLabel);
 
-        const value = (centerX + i) * xScale;
+        const yLabel = createLabel(`${i * yScale}`, '#55ff55');
+        yLabel.position.set(0.4, i, 0);
+        axisGroup.add(yLabel);
 
-        const position = new THREE.Vector3(value, 0, 0);
-
-        createLabel(
-
-            value.toString(),
-
-            '#ff4444',
-
-            position.clone().add(new THREE.Vector3(0, 0.7, 0)),
-
-            0.35
-
-        );
-
+        const zLabel = createLabel(`${i * zScale}`, '#5599ff');
+        zLabel.position.set(0, 0.4, i);
+        axisGroup.add(zLabel);
     }
-
-    // Y AXIS
-
-    for (let i = -count; i <= count; i++) {
-
-        const value = (centerY + i) * yScale;
-
-        const position = new THREE.Vector3(0, value, 0);
-
-        createLabel(
-
-            value.toString(),
-
-            '#44ff44',
-
-            position.clone().add(new THREE.Vector3(0.7, 0, 0)),
-
-            0.35
-
-        );
-
-    }
-
-    // Z AXIS
-
-    for (let i = -count; i <= count; i++) {
-
-        const value = (centerZ + i) * zScale;
-
-        const position = new THREE.Vector3(0, 0, value);
-
-        createLabel(
-
-            value.toString(),
-
-            '#4488ff',
-
-            position.clone().add(new THREE.Vector3(0.7, 0, 0)),
-
-            0.35
-
-        );
-
-    }
-
 }
 
-// Axes setup settings
-// Open and close settings panel
+// Keep the grid centred on the camera target.
+function updateGridPosition() {
+    gridHelper.position.x = Math.round(controls.target.x);
+    gridHelper.position.z = Math.round(controls.target.z);
+}
 
-const axisButton = document.getElementById('axisButton');
-
-const axisPanel = document.getElementById('axisPanel');
-
-axisButton.addEventListener('click', () => {
-
-    const isOpen = axisPanel.style.display === 'block';
-
-    axisPanel.style.display = isOpen ? 'none' : 'block';
-
+// Add the projectile to the scene.
+const sphereMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff8800,
+    roughness: 0.5
 });
 
-// Connect slider and number input
+let sphereGeometry = new THREE.SphereGeometry(0.1, 32, 32);
 
-function connectAxisControls(axis) {
+const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+scene.add(sphere);
 
-    const slider = document.getElementById(axis + 'Slider');
+// Place the sphere at the display position of the simulation state.
+function updateSphereDisplay() {
+    sphere.position.copy(toScenePosition(simulationState.position));
 
-    const input = document.getElementById(axis + 'Input');
+    // The radius is in metres, so it is scaled like the positions.
+    // (This stretches the sphere if the three intervals are different.)
+    sphere.scale.set(1 / xScale, 1 / yScale, 1 / zScale);
+}
 
-    // Update the correct axis variable
+// Trajectory line.
+// physicalPoints stores real metres, displayPoints is what gets drawn.
+const trajectoryMaterial = new THREE.LineBasicMaterial({
+    color: 0x00ccff
+});
 
-    function updateScale(value) {
+const trajectoryGeometry = new THREE.BufferGeometry();
 
-        const newValue = Number(value);
+let trajectoryCapacity = 10000;
+let trajectoryCount = 0;
 
-        if (!Number.isFinite(newValue) || newValue <= 0) {
+let physicalPoints = new Float32Array(trajectoryCapacity * 3);
+let displayPoints = new Float32Array(trajectoryCapacity * 3);
 
-            return;
+function attachDisplayBuffer() {
+    const attribute = new THREE.BufferAttribute(displayPoints, 3);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    trajectoryGeometry.setAttribute('position', attribute);
+}
 
-        }
+attachDisplayBuffer();
+trajectoryGeometry.setDrawRange(0, 0);
 
-        if (axis === 'x') xScale = newValue;
+const trajectoryLine = new THREE.Line(trajectoryGeometry, trajectoryMaterial);
 
-        if (axis === 'y') yScale = newValue;
+// The line can pass outside the bounding sphere as it grows, so don't cull it.
+trajectoryLine.frustumCulled = false;
+scene.add(trajectoryLine);
 
-        if (axis === 'z') zScale = newValue;
+// Record a new physical position and its display position.
+function addTrajectoryPoint(position) {
+    // Double the buffers if the simulation runs for a long time.
+    if (trajectoryCount >= trajectoryCapacity) {
+        trajectoryCapacity *= 2;
 
-        lastMarkerPosition = '';
+        const newPhysical = new Float32Array(trajectoryCapacity * 3);
+        const newDisplay = new Float32Array(trajectoryCapacity * 3);
 
-        updateAxisMarkers();
+        newPhysical.set(physicalPoints);
+        newDisplay.set(displayPoints);
 
+        physicalPoints = newPhysical;
+        displayPoints = newDisplay;
+
+        attachDisplayBuffer();
     }
 
-    // When slider moves
+    const i = trajectoryCount * 3;
+
+    physicalPoints[i] = position.x;
+    physicalPoints[i + 1] = position.y;
+    physicalPoints[i + 2] = position.z;
+
+    displayPoints[i] = position.x / xScale;
+    displayPoints[i + 1] = position.y / yScale;
+    displayPoints[i + 2] = position.z / zScale;
+
+    trajectoryCount++;
+
+    trajectoryGeometry.getAttribute('position').needsUpdate = true;
+    trajectoryGeometry.setDrawRange(0, trajectoryCount);
+}
+
+// Redraw the whole path after an axis interval changes.
+function updateTrajectoryScale() {
+    for (let n = 0; n < trajectoryCount; n++) {
+        const i = n * 3;
+
+        displayPoints[i] = physicalPoints[i] / xScale;
+        displayPoints[i + 1] = physicalPoints[i + 1] / yScale;
+        displayPoints[i + 2] = physicalPoints[i + 2] / zScale;
+    }
+
+    trajectoryGeometry.getAttribute('position').needsUpdate = true;
+}
+
+// Clear the trajectory when starting a new simulation.
+function clearTrajectory() {
+    trajectoryCount = 0;
+    trajectoryGeometry.setDrawRange(0, 0);
+}
+
+// Simulation inputs and controls.
+let simulationState = createSimulationState();
+
+const speedInput = document.getElementById('speedInput');
+const elevationInput = document.getElementById('elevationInput');
+const azimuthInput = document.getElementById('azimuthInput');
+const radiusInput = document.getElementById('radiusInput');
+
+const startButton = document.getElementById('startButton');
+const pauseButton = document.getElementById('pauseButton');
+const resetButton = document.getElementById('resetButton');
+
+const simulationStatus = document.getElementById('simulationStatus');
+const simulationTime = document.getElementById('simulationTime');
+
+const positionX = document.getElementById('positionX');
+const positionY = document.getElementById('positionY');
+const positionZ = document.getElementById('positionZ');
+
+// Show the projectile's real coordinates in metres.
+function updateProjectileDisplay() {
+    positionX.textContent = simulationState.position.x.toFixed(2);
+    positionY.textContent = simulationState.position.y.toFixed(2);
+    positionZ.textContent = simulationState.position.z.toFixed(2);
+}
+
+// Prepare the projectile for a new simulation.
+function resetSimulation() {
+    const speed = Math.max(0, Number(speedInput.value) || 0);
+    const elevation = Math.max(-90, Math.min(90, Number(elevationInput.value) || 0));
+    const azimuth = Number(azimuthInput.value) || 0;
+
+    const radius = Math.max(0.01, Number(radiusInput.value) || 0.1);
+
+    radiusInput.value = radius;
+
+    simulationState = createSimulationState({
+        speed,
+        elevationDeg: elevation,
+        azimuthDeg: azimuth,
+        radius
+    });
+
+    // Update the sphere if its radius has changed.
+    sphereGeometry.dispose();
+    sphereGeometry = new THREE.SphereGeometry(radius, 32, 32);
+    sphere.geometry = sphereGeometry;
+
+    updateSphereDisplay();
+    updateProjectileDisplay();
+
+    // Start a fresh trajectory at the initial position.
+    clearTrajectory();
+    addTrajectoryPoint(simulationState.position);
+
+    simulationStatus.textContent = 'Ready';
+    simulationTime.textContent = 'Time: 0.00 s';
+}
+
+// Connect an axis slider and number input.
+function connectAxisInputs(sliderId, inputId, updateFunction) {
+    const slider = document.getElementById(sliderId);
+    const input = document.getElementById(inputId);
+
+    slider.max = '100';
+    slider.step = '1';
+
+    input.min = '1';
+    input.max = '1000000000000';
+    input.step = '1';
 
     slider.addEventListener('input', () => {
+        const value = Math.round(Number(slider.value));
 
-        input.value = slider.value;
-
-        updateScale(slider.value);
-
+        input.value = value;
+        updateFunction(value);
     });
-
-    // When number is typed
-
-    input.addEventListener('input', () => {
-
-        const value = Number(input.value);
-
-        if (input.value === '' || !Number.isFinite(value)) {
-
-            return;
-
-        }
-
-        const min = Number(input.min);
-
-        const max = Number(input.max);
-
-        if (value < min || value > max) {
-
-            return;
-
-        }
-
-        slider.value = value;
-
-        updateScale(value);
-
-    });
-
-    // When number input loses focus, restore valid range
 
     input.addEventListener('change', () => {
+        let value = Math.round(Number(input.value));
 
-        const min = Number(input.min);
+        if (!Number.isFinite(value)) {
+            value = 1;
+        }
 
-        const max = Number(input.max);
-
-        let value = Number(input.value);
-
-        if (!Number.isFinite(value)) value = 1;
-
-        value = Math.max(min, Math.min(max, value));
+        value = Math.max(1, Math.min(value, 1e12));
 
         input.value = value;
 
-        slider.value = value;
+        // The slider stops at 100 but the input keeps the real value.
+        slider.value = Math.min(value, 100);
 
-        updateScale(value);
-
+        updateFunction(value);
     });
-
 }
 
-// Initialise all three axes
-
-connectAxisControls('x');
-
-connectAxisControls('y');
-
-connectAxisControls('z');
-
-updateAxisMarkers();
-
-
-// Dynamic grid function
-// Grid square size in metres
-
-let gridSpacing = 1;
-
-// Number of squares extending from the centre
-
-const gridCellsPerSide = 100;
-
-let grid;
-
-// Create grid
-
-function createGrid() {
-
-    // Remove previous grid
-
-    if (grid) {
-
-        scene.remove(grid);
-
-        grid.geometry.dispose();
-
-        grid.material.dispose();
-
-    }
-
-    // Keep the number of squares constant
-
-    const divisions = gridCellsPerSide * 2;
-
-    // Calculate total grid width
-
-    const actualSize = divisions * gridSpacing;
-
-    grid = new THREE.GridHelper(
-
-        actualSize,
-
-        divisions,
-
-        0x777777,
-
-        0x444444
-
-    );
-
-    scene.add(grid);
-
+// Changing an interval only changes labels and display coordinates.
+function refreshAfterScaleChange() {
+    createAxisMarkers();
+    updateSphereDisplay();
+    updateTrajectoryScale();
 }
 
-createGrid();
-const gridSpacingSlider =
-
-    document.getElementById('gridSpacingSlider');
-
-const gridSpacingInput =
-
-    document.getElementById('gridSpacingInput');
-
-function setGridSpacing(value) {
-
-    const number = Number(value);
-
-    if (!Number.isFinite(number)) return;
-
-    const newSpacing = Math.max(
-
-        1,
-
-        Math.min(1000000000000, Math.round(number))
-
-    );
-
-    gridSpacing = newSpacing;
-
-    // Synchronise both controls
-
-    gridSpacingSlider.value = newSpacing;
-
-    gridSpacingInput.value = newSpacing;
-
-    // Rebuild grid with new square dimensions
-
-    createGrid();
-
-    updateGridPosition();
-
-}
-
-// Slider control
-
-gridSpacingSlider.addEventListener('input', () => {
-
-    setGridSpacing(gridSpacingSlider.value);
-
+connectAxisInputs('xSlider', 'xInput', (value) => {
+    xScale = value;
+    refreshAfterScaleChange();
 });
 
-// Number input control
-
-gridSpacingInput.addEventListener('change', () => {
-
-    setGridSpacing(gridSpacingInput.value);
-
+connectAxisInputs('ySlider', 'yInput', (value) => {
+    yScale = value;
+    refreshAfterScaleChange();
 });
 
-//Create grid
-function createGrid() {
-    if (grid) {
-        scene.remove(grid);
-        grid.geometry.dispose();
-        grid.material.dispose();
+connectAxisInputs('zSlider', 'zInput', (value) => {
+    zScale = value;
+    refreshAfterScaleChange();
+});
+
+// Show or hide the axes settings.
+const axisButton = document.getElementById('axisButton');
+const axisPanel = document.getElementById('axisPanel');
+
+axisButton.addEventListener('click', () => {
+    const isVisible = axisPanel.style.display === 'block';
+
+    axisPanel.style.display = isVisible ? 'none' : 'block';
+});
+
+// Start or restart the simulation.
+startButton.addEventListener('click', () => {
+    if (simulationState.finished) {
+        resetSimulation();
     }
-    const divisions = Math.max(2, Math.round((gridRadius * 2) / gridSpacing));
-    const actualSize = divisions * gridSpacing;
-    grid = new THREE.GridHelper(actualSize, divisions, 0x777777, 0x444444);
-    scene.add(grid);
-}
 
-createGrid();
+    simulationState.running = true;
+    simulationStatus.textContent = 'Running';
+});
 
-//function to move grid with camera target
-function updateGridPosition() {
-    const spacing = gridSpacing;
-    const x = Math.round(controls.target.x / spacing) * spacing;
-    const z = Math.round(controls.target.z / spacing) * spacing;
-    grid.position.set(x, 0, z);
-}
+// Pause without removing the trajectory.
+pauseButton.addEventListener('click', () => {
+    simulationState.running = false;
 
+    if (!simulationState.finished) {
+        simulationStatus.textContent = 'Paused';
+    }
+});
 
+// Reset the projectile and clear its trajectory.
+resetButton.addEventListener('click', () => {
+    simulationState.running = false;
+    resetSimulation();
+});
 
-// Lighting setup
-const light = new
-    THREE.AmbientLight(0xffffff, 1);
-scene.add(light);
-
-// Animation loop
-function animate() {
-    requestAnimationFrame(animate);
-    moveCamera();
-    controls.update();
-    updateAxisMarkers();
-    renderer.render(scene, camera);
-    updateGridPosition();
-}
-animate();
-
-// window resize handling
+// Keep the camera and renderer correctly sized.
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+// Set up the initial scene (each of these runs once).
+createAxisLines();
+createAxisMarkers();
+resetSimulation();
+
+// Track the time between animation frames.
+const clock = new THREE.Clock();
+
+// Update the physics and render the scene.
+function animate() {
+    requestAnimationFrame(animate);
+
+    moveCamera();
+    controls.update();
+    updateGridPosition();
+
+    const deltaTime = Math.min(clock.getDelta(), 0.05);
+
+    if (simulationState.running) {
+        stepSimulation(
+            simulationState,
+            deltaTime,
+            DEFAULT_PHYSICS_SETTINGS
+        );
+
+        updateSphereDisplay();
+        updateProjectileDisplay();
+
+        // Record each new position so the path follows the motion.
+        addTrajectoryPoint(simulationState.position);
+
+        simulationTime.textContent =
+            `Time: ${simulationState.elapsedTime.toFixed(2)} s`;
+
+        if (simulationState.finished) {
+            simulationStatus.textContent = 'Finished';
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+animate();
