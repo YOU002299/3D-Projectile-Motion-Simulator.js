@@ -33,32 +33,14 @@
         </div>
 
         <p id="simulationStatus">Ready</p>
+        <p id="simulationTime">Time: 0.00 s</p>
 
-<p id="simulationTime">Time: 0.00 s</p>
-
-<div id="projectile-position">
-
-    <h4>Projectile Position</h4>
-
-    <p class="position-x">
-
-        X: <span id="positionX">0.00</span> m
-
-    </p>
-
-    <p class="position-y">
-
-        Y: <span id="positionY">0.10</span> m
-
-    </p>
-
-    <p class="position-z">
-
-        Z: <span id="positionZ">0.00</span> m
-
-    </p>
-
-</div>
+        <div id="projectile-position">
+            <h4>Projectile Position</h4>
+            <p class="position-x">X: <span id="positionX">0.00</span> m</p>
+            <p class="position-y">Y: <span id="positionY">0.10</span> m</p>
+            <p class="position-z">Z: <span id="positionZ">0.00</span> m</p>
+        </div>
     </div>
 
     <!-- Axes settings panel -->
@@ -73,7 +55,7 @@
                 <label for="xSlider">X Axis Interval (m)</label>
                 <div class="axis-inputs">
                     <input type="range" id="xSlider"
-                        min="1" max="1000" step="1" value="1">
+                        min="1" max="100" step="1" value="1">
                     <input type="number" id="xInput"
                         min="1" max="1000000000000" step="1" value="1">
                 </div>
@@ -84,7 +66,7 @@
                 <label for="ySlider">Y Axis Interval (m)</label>
                 <div class="axis-inputs">
                     <input type="range" id="ySlider"
-                        min="1" max="1000" step="1" value="1">
+                        min="1" max="100" step="1" value="1">
                     <input type="number" id="yInput"
                         min="1" max="1000000000000" step="1" value="1">
                 </div>
@@ -95,11 +77,10 @@
                 <label for="zSlider">Z Axis Interval (m)</label>
                 <div class="axis-inputs">
                     <input type="range" id="zSlider"
-                        min="1" max="1000" step="1" value="1">
+                        min="1" max="100" step="1" value="1">
                     <input type="number" id="zInput"
                         min="1" max="1000000000000" step="1" value="1">
                 </div>
-            </div>
             </div>
         </div>
     </div>

@@ -200,17 +200,6 @@ canvas {
     color: #5599ff;
 }
 
-.grid-axis label {
-    color: #cccccc;
-}
-
-.small-note {
-    margin: 8px 0 0;
-    color: #aaa;
-    font-size: 11px;
-    line-height: 1.4;
-}
-
 /* Mobile Layout */
 
 @media (max-width: 600px) {
@@ -241,46 +230,30 @@ canvas {
 /* Live projectile coordinates */
 
 #projectile-position {
-
     margin-top: 16px;
-
     padding-top: 10px;
-
     border-top: 1px solid #555;
-
 }
 
 #projectile-position h4 {
-
     margin: 0 0 10px;
-
     font-size: 13px;
-
 }
 
 #projectile-position p {
-
     margin: 6px 0;
-
     font-size: 12px;
-
     font-weight: bold;
-
 }
 
 .position-x {
-
     color: #ff6666;
-
 }
 
 .position-y {
-
     color: #55dd77;
-
 }
 
 .position-z {
-
     color: #5599ff;
 }

@@ -392,13 +392,6 @@ function connectAxisInputs(sliderId, inputId, updateFunction) {
     const slider = document.getElementById(sliderId);
     const input = document.getElementById(inputId);
 
-    slider.max = '100';
-    slider.step = '1';
-
-    input.min = '1';
-    input.max = '1000000000000';
-    input.step = '1';
-
     slider.addEventListener('input', () => {
         const value = Math.round(Number(slider.value));
 
