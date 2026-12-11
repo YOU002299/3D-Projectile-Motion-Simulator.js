@@ -347,11 +347,37 @@ const positionX = document.getElementById('positionX');
 const positionY = document.getElementById('positionY');
 const positionZ = document.getElementById('positionZ');
 
+const flightTimeText = document.getElementById('flightTime');
+const maxHeightText = document.getElementById('maxHeight');
+const flightRangeText = document.getElementById('flightRange');
+
 // Show the projectile's real coordinates in metres.
 function updateProjectileDisplay() {
     positionX.textContent = simulationState.position.x.toFixed(2);
     positionY.textContent = simulationState.position.y.toFixed(2);
     positionZ.textContent = simulationState.position.z.toFixed(2);
+}
+
+// Show the results once the projectile has landed
+// Before that, just show dashes
+function updateFlightResults() {
+    if (!simulationState.finished) {
+        flightTimeText.textContent = '-';
+        maxHeightText.textContent = '-';
+        flightRangeText.textContent = '-';
+        return;
+    }
+
+    // Range is the horizontal distance from the launch point (the origin)
+    // so it works for any azimuth angle
+    const range = Math.sqrt(
+        simulationState.position.x ** 2 +
+        simulationState.position.z ** 2
+    );
+
+    flightTimeText.textContent = `${simulationState.elapsedTime.toFixed(2)} s`;
+    maxHeightText.textContent = `${simulationState.maxHeight.toFixed(2)} m`;
+    flightRangeText.textContent = `${range.toFixed(2)} m`;
 }
 
 // Prepare the projectile for a new simulation.
@@ -378,8 +404,9 @@ function resetSimulation() {
 
     updateSphereDisplay();
     updateProjectileDisplay();
+    updateFlightResults();
 
-    // Start a fresh trajectory at the initial position.
+    // Start a fresh trajectory at the initial position
     clearTrajectory();
     addTrajectoryPoint(simulationState.position);
 
@@ -518,6 +545,7 @@ function animate() {
 
         if (simulationState.finished) {
             simulationStatus.textContent = 'Finished';
+            updateFlightResults();
         }
     }
 

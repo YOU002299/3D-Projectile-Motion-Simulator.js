@@ -227,20 +227,23 @@ canvas {
     }
 }
 
-/* Live projectile coordinates */
+/* Live projectile coordinates and flight results */
 
-#projectile-position {
+#projectile-position,
+#flight-results {
     margin-top: 16px;
     padding-top: 10px;
     border-top: 1px solid #555;
 }
 
-#projectile-position h4 {
+#projectile-position h4,
+#flight-results h4 {
     margin: 0 0 10px;
     font-size: 13px;
 }
 
-#projectile-position p {
+#projectile-position p,
+#flight-results p {
     margin: 6px 0;
     font-size: 12px;
     font-weight: bold;
